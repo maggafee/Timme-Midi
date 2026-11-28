@@ -24,10 +24,10 @@ static void voice (std::vector<float>& out, double sr, double secs, double hzSta
     for (int i = 0; i < n; ++i)
     {
         const double t = (double) i / n;
-        const double hz = hzStart * std::pow (hzEnd / hzStart, t) * (1.0 + 0.004 * std::sin (2 * M_PI * 5.5 * i / sr));
+        const double hz = hzStart * std::pow (hzEnd / hzStart, t) * (1.0 + 0.004 * std::sin (2 * juce::MathConstants<double>::pi * 5.5 * i / sr));
         phase += hz / sr;
         float s = 0;
-        for (int h = 1; h <= 12; ++h) s += (float) (std::sin (2 * M_PI * h * phase) / (h * (h < 4 ? 1.0 : 1.6)));
+        for (int h = 1; h <= 12; ++h) s += (float) (std::sin (2 * juce::MathConstants<double>::pi * h * phase) / (h * (h < 4 ? 1.0 : 1.6)));
         const float env = (float) std::min (1.0, std::min (i / (0.02 * sr), (n - i) / (0.02 * sr)));
         out.push_back (amp * env * s * 0.4f + (rng.nextFloat() - 0.5f) * 0.002f);
     }

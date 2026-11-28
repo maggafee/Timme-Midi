@@ -16,14 +16,14 @@ jobs:
       matrix:
         include:
           - name: macOS (Universal, VST3 + AU + App)
-            os: macos-14
+            os: macos-15
           - name: Windows (VST3 + App)
             os: windows-latest
           - name: Linux (VST3 + App)
             os: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Linux dependencies
         if: runner.os == 'Linux'
@@ -89,7 +89,7 @@ jobs:
           cp docs/Anleitung.md dist/ || true
 
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Tonfang-${{ runner.os }}
           path: dist
