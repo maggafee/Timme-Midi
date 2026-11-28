@@ -1,0 +1,95 @@
+name: Build Tonfang
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Universal, VST3 + AU + App)
+            os: macos-14
+          - name: Windows (VST3 + App)
+            os: windows-latest
+          - name: Linux (VST3 + App)
+            os: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libgl1-mesa-dev xvfb
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTONFANG_BUILD_TESTS=ON
+          else
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DTONFANG_BUILD_TESTS=ON
+          fi
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target Tonfang_All TonfangInstrument_All TonfangTest TonfangHostTest
+
+      - name: Offline tracker test
+        shell: bash
+        run: |
+          exe=$(find build -path '*TonfangTest_artefacts*' -type f \( -name TonfangTest -o -name TonfangTest.exe \) | head -1)
+          "$exe"
+
+      - name: Host test (load VST3 like a DAW)
+        shell: bash
+        run: |
+          exe=$(find build -path '*TonfangHostTest_artefacts*' -type f \( -name TonfangHostTest -o -name TonfangHostTest.exe \) | head -1)
+          for vst3 in "build/Tonfang_artefacts/Release/VST3/Tonfang.vst3" "build/TonfangInstrument_artefacts/Release/VST3/Tonfang Instrument.vst3"; do
+            if [ "$RUNNER_OS" == "Linux" ]; then xvfb-run -a "$exe" "$vst3"; else "$exe" "$vst3"; fi
+          done
+
+      - name: Validate AU (auval)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/Tonfang_artefacts/Release/AU/Tonfang.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          cp -R "build/TonfangInstrument_artefacts/Release/AU/Tonfang Instrument.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Tnf1 Tnfg
+          auval -v aumu Tnf2 Tnfg
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R build/Tonfang_artefacts/Release/VST3/Tonfang.vst3 dist/
+          cp -R "build/TonfangInstrument_artefacts/Release/VST3/Tonfang Instrument.vst3" dist/
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cp -R build/Tonfang_artefacts/Release/AU/Tonfang.component dist/
+            cp -R "build/TonfangInstrument_artefacts/Release/AU/Tonfang Instrument.component" dist/
+            cp -R build/Tonfang_artefacts/Release/Standalone/Tonfang.app dist/
+          elif [ "$RUNNER_OS" == "Windows" ]; then
+            cp build/Tonfang_artefacts/Release/Standalone/Tonfang.exe dist/
+          else
+            cp build/Tonfang_artefacts/Release/Standalone/Tonfang dist/
+          fi
+          cp docs/Anleitung.md dist/ || true
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tonfang-${{ runner.os }}
+          path: dist
